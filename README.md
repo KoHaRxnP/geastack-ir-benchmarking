@@ -1,71 +1,70 @@
 # GeaStack IR Benchmarking
 
-A small, dependency-free Node.js harness for measuring GeaStack IR generation
-and rebuild latency against real projects.
+A dependency-free Node.js harness for measuring GeaStack example IR generation
+and source-change-to-IR-update latency.
 
-It is deliberately separate from Editor Tools: this repository measures the
-build/IR pipeline and produces reproducible JSON results. It does not implement
-an LSP or attempt to infer compiler semantics.
+The harness uses the real Vite configurations in `geastack/examples`. The
+examples' app build scripts invoke `gea build --target web`; their Vite
+configuration imports `@geajs/vite-plugin`, which exposes the IR output
+through the `GEA_IR_OUT` environment variable. The plugin writes the
+`gea-ir.json` artifact during Vite's `generateBundle` phase. Vite's
+`build --watch` mode therefore exercises the same IR-generation hook on
+subsequent source changes.
 
-## Current status
-
-The harness supports:
-
-- discovering example apps and identifying their declared GeaStack/GeaJS build
-  tooling;
-- measuring clean build command duration;
-- measuring file-change-to-IR-update latency in a configured watch process;
-- recording IR size, timestamps, process exit status, and per-run results;
-- exporting machine-readable JSON.
-
-**Important:** the current `geastack/examples` repository includes applications
-whose Vite configuration imports `@geajs/vite-plugin`. That is the GeaJS Vite
-plugin, not evidence that the app is generating GeaStack IR through
-`@geastack/geatsc-plugin-gea`. The scanner reports this distinction and does
-not silently treat a successful app build as a successful GeaStack IR build.
-Only projects with a verified IR output file and an explicitly configured
-watch command should be used for IR latency conclusions.
+This is not an LSP benchmark and does not claim to measure compiler-internal
+incremental analysis. It measures the end-to-end Vite/IR artifact pipeline.
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 20.19+
 - Git
-- npm (for the upstream examples workspace)
-- The dependencies and toolchain required by each example
+- npm
 
-No third-party dependency is required by this benchmark harness.
+The harness itself has no third-party dependencies.
 
 ## Quick start
 
-Clone this repository, then:
-
 ```sh
+npm install
 npm run scan
+npm run build
+npm run watch
 ```
 
-The first run clones `https://github.com/geastack/examples.git` into
-`.cache/examples` unless that directory already exists. It scans
-`apps/*/package.json` and reports the app manifest, build tooling, and whether
-a GeaStack IR output is explicitly discoverable.
+The first command installs the harness dependencies (none are required). The
+first benchmark run clones `geastack/examples` into `.cache/examples` and
+runs `npm ci` in that workspace. The example configuration already includes
+four real apps:
 
-Install the upstream examples workspace when needed:
+- `counter-jsx`: small JSX component / state example
+- `watch`: larger app with shared components and stores
+- `virtual-list`: list-rendering workload
+- `analog-clock`: compact UI workload
+
+Each app uses its own checked-in Vite config and `@geajs/vite-plugin`.
+`GEA_IR_OUT` is set by the harness to a dedicated file under
+`.gea-benchmark/gea-ir.json`, keeping the IR artifact separate from the
+normal `dist` output.
+
+To customize the run, copy `benchmark.config.example.json` to
+`benchmark.config.json`. Do not commit machine-specific output paths or
+benchmark results unless you intend to publish them.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run scan` | Clone/update is not automatic; scan the checked-out examples tree and classify app build pipelines |
+| `npm run build` | Run clean Vite builds and record build time plus IR metadata |
+| `npm run watch` | Start Vite build-watch, make a syntax-neutral source edit, and measure IR rewrite latency |
+| `npm run install:examples` | Install the examples workspace with `npm ci` |
+
+Override the config or repetition count:
 
 ```sh
-node scripts/benchmark.mjs install --config benchmark.config.example.json
+node scripts/benchmark.mjs build --config benchmark.config.json --runs 5
+node scripts/benchmark.mjs watch --config benchmark.config.json --runs 5
 ```
-
-Copy `benchmark.config.example.json` to `benchmark.config.json`. The projects
-array is intentionally empty: populate it only after the scan and source
-inspection identify a real GeaStack IR-producing project. Then add verified
-build/watch commands and the exact IR output path:
-
-```sh
-node scripts/benchmark.mjs build --config benchmark.config.json
-node scripts/benchmark.mjs watch --config benchmark.config.json
-```
-
-Results are written to `results/<mode>-<timestamp>.json` by default. Use
-`--output <path>` to choose another path.
 
 ## Configuration
 
@@ -73,49 +72,84 @@ Each project entry supports:
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `id` | yes | Stable label in result files |
-| `directory` | yes | Project directory, relative to this repository or absolute |
-| `buildCommand` | build | Command used for a clean build |
-| `watchCommand` | watch | Long-running command that rebuilds IR on source changes |
-| `irFile` | yes | IR output path relative to the project directory |
-| `changeFile` | watch | Existing source file to touch during the watch test |
+| `id` | yes | Stable result identifier |
+| `directory` | yes | Project directory, relative to the benchmark repository or absolute |
+| `buildCommand` | build | Reproducible one-shot build command |
+| `watchCommand` | watch | Long-running watcher command; it must create the IR once on startup |
+| `irFile` | yes | IR artifact path relative to the project directory |
+| `irEnvVariable` | no | Environment variable receiving the absolute IR output path; defaults to `GEA_IR_OUT` |
+| `changeFile` | watch | Existing source file to edit during the watch test |
+| `env` | no | Additional environment variables for build/watch commands |
 
 Global settings:
 
-- `runs`: number of clean build repetitions (default: 3);
-- `watchWarmupMs`: delay after starting the watch process (default: 3000);
-- `watchTimeoutMs`: maximum wait for the IR output to be rewritten (default: 30000);
-- `settleMs`: quiet period after an IR rewrite (default: 500).
+- `runs`: clean build repetitions (default: 3);
+- `watchRuns`: watcher repetitions (default: 3);
+- `watchWarmupMs`: quiet period after the watcher's initial IR output (default: 1000);
+- `watchTimeoutMs`: timeout for initial IR generation and each update (default: 60000);
+- `settleMs`: quiet period after the IR artifact's timestamp changes (default: 500).
 
-The watch test appends a newline to `changeFile`, waits for the configured IR
-file to be rewritten, then restores the original source contents. The edit is
-intentionally syntax-neutral. It measures the pipeline's response to a source
-change without introducing a project-specific code transformation.
+The watch test deletes only the dedicated benchmark IR artifact, starts the
+watch process, waits for its initial build, appends a newline to the configured
+source file, and waits for the IR artifact to be rewritten. It restores the
+source file in a `finally` block and terminates the entire process tree
+(`taskkill /T /F` on Windows).
 
-Commands are executed through the platform shell in the project directory.
-Use commands that are safe to run repeatedly.
+The newline edit is intentionally syntax-neutral. It tests invalidation and
+artifact regeneration without introducing app-specific code transformations.
+It does not measure the cost of adding/removing a component or changing props;
+those semantic scenarios can be added once a stable mutation fixture is
+defined.
+
+## Results
+
+Reports are written to `results/<mode>-<timestamp>.json` by default.
+`--output <path>` overrides the destination.
+
+Build results include:
+
+- wall-clock duration per run, median, and p95;
+- process exit status and stderr tail;
+- IR file existence, byte size, modification time, SHA-256;
+- JSON validity, schema/version, and available module/component/store counts.
+
+Watch results include:
+
+- per-run initial build success;
+- source-edit-to-IR-rewrite latency;
+- median and p95 latency;
+- watcher exit status and captured output.
+
+A run is marked successful only when the command exits successfully and the IR
+artifact exists and contains valid JSON. A missing update is reported as
+`no-update`, not as a zero or fabricated latency.
 
 ## Interpreting results
 
-- `build.durationMs` is wall-clock command duration, not compiler CPU time.
-- `watch.updateLatencyMs` measures from the source edit to the observed IR
-  file rewrite.
-- `ir.bytes` is the generated file size.
-- `ir.sha256` allows checking whether two outputs are byte-identical.
-- `watch.status = "no-update"` means the watcher did not rewrite the configured
-  IR file before the timeout; it is not a numeric latency.
-- The scanner's `pipeline.kind` is a heuristic. Inspect the reported config
-  paths and source before treating a project as a valid GeaStack IR fixture.
+- `build.durationMs` is end-to-end command wall time, not compiler CPU time.
+- `watch.updateLatencyMs` begins immediately before the source edit and ends
+  when the IR file's high-resolution modification timestamp changes.
+- `ir.sha256` helps distinguish byte-identical output from changed output.
+- Build and watch results should be compared separately.
+- Use the same machine, Node version, lockfile, power mode, and filesystem for
+  meaningful comparisons.
 
-For reliable comparisons, run on the same machine, Node version, dependency
-lockfile, power mode, and filesystem. Keep cold-build and watch-update results
-separate. Run multiple repetitions and report median and p95 rather than
-comparing a single observation.
+This harness does not currently report per-process CPU time, peak RSS,
+per-module invalidation sets, or compiler-internal work. Those require process
+tree instrumentation or compiler hooks and must not be inferred from wall time.
 
-## Scope and limitations
+## Troubleshooting
 
-This first version measures end-to-end command and artifact timings. It does
-not yet measure CPU time, peak RSS, per-module invalidation, or incremental
-work performed internally by Vite/compiler. Those require process-level
-instrumentation or compiler hooks and should be added only after a verified
-GeaStack IR fixture is available.
+- If cloning fails, check Git/network access and remove a partially created
+  `.cache/examples` directory before retrying.
+- If `npm ci` fails, run it manually in `.cache/examples` to inspect the
+  package-manager diagnostics.
+- If a project produces no IR, verify that its Vite config loads
+  `@geajs/vite-plugin` and that `GEA_IR_OUT` is present in the command
+  environment.
+- If watch reports `no-update`, inspect the captured Vite output and confirm
+  that the selected `changeFile` belongs to the app's dependency graph.
+
+## License
+
+MIT
