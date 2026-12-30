@@ -56,7 +56,7 @@ benchmark results unless you intend to publish them.
 | --- | --- |
 | `npm run scan` | Clone/update is not automatic; scan the checked-out examples tree and classify app build pipelines |
 | `npm run build` | Run clean Vite builds and record build time plus IR metadata |
-| `npm run watch` | Start Vite build-watch, make a syntax-neutral source edit, and measure IR rewrite latency |
+| `npm run watch` | Start Vite build-watch, apply a configured semantic source mutation, and measure IR rewrite latency plus IR-content change |
 | `npm run install:examples` | Install the examples workspace with `npm ci` |
 
 Override the config or repetition count:
@@ -78,7 +78,7 @@ Each project entry supports:
 | `watchCommand` | watch | Long-running watcher command; it must create the IR once on startup |
 | `irFile` | yes | IR artifact path relative to the project directory |
 | `irEnvVariable` | no | Environment variable receiving the absolute IR output path; defaults to `GEA_IR_OUT` |
-| `changeFile` | watch | Existing source file to edit during the watch test |
+| `changeFile` | watch | Existing source file to mutate during the watch test |\n| `mutation.from` | watch | Exact source text that must occur exactly once |\n| `mutation.to` | watch | Replacement text; must differ from `mutation.from` |
 | `env` | no | Additional environment variables for build/watch commands |
 
 Global settings:
