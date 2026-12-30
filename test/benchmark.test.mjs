@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const CLI = join(ROOT, "scripts", "benchmark.mjs");
+
+async function makeFixture() {
+  const temporary = await mkdtemp(join(tmpdir(), "geastack-ir-benchmark-"));
+  const source = join(temporary, "examples");
+  const app = join(source, "apps", "fixture");
+  await mkdir(join(source, ".git"), { recursive: true });
+  await mkdir(app, { recursive: true });
+  await writeFile(join(app, "package.json"), JSON.stringify({
+    name: "fixture",
+    scripts: { build: "gea build --target web" },
+    dependencies: { "@geajs/vite-plugin": "1.5.0" },
+    gea: { id: "fixture", runtime: "gea", entry: "index.tsx" },
+  }, null, 2));
+  await writeFile(join(app, "vite.config.ts"), "import { geaPlugin } from '@geajs/vite-plugin';\nexport default { plugins: [geaPlugin()] };\n");
+  await writeFile(join(app, "index.tsx"), "export const value = 1;\n");
+  await writeFile(join(app, "fake-vite.mjs"), `import { watch } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+const source = resolve("index.tsx");
+const output = process.env.GEA_IR_OUT;
+let sequence = 0;
+async function build() {
+  await mkdir(dirname(output), { recursive: true });
+  const input = await readFile(source, "utf8");
+  await writeFile(output, JSON.stringify({
+    schema: "gea-ir", version: 1,
+    modules: [{ id: "fixture", source: input, sequence: ++sequence }],
+    components: [], stores: []
+  }));
+}
+await build();
+if (process.argv[2] === "watch") {
+  watch(source, () => { build().catch(error => { console.error(error); process.exitCode = 1; }); });
+  setInterval(() => {}, 1000);
+}
+`);
+  const config = join(temporary, "benchmark.config.json");
+  await writeFile(config, JSON.stringify({
+    source: { directory: source },
+    projects: [{
+      id: "fixture",
+      directory: app,
+      buildCommand: "node fake-vite.mjs build",
+      watchCommand: "node fake-vite.mjs watch",
+      irFile: ".gea-benchmark/gea-ir.json",
+      changeFile: "index.tsx"
+    }],
+    runs: 1,
+    watchRuns: 1,
+    watchWarmupMs: 100,
+    watchTimeoutMs: 10000,
+    settleMs: 100
+  }, null, 2));
+  return { temporary, source, app, config };
+}
+
+function runCli(mode, config, output) {
+  execFileSync(process.execPath, [CLI, mode, "--config", config, "--output", output], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 30000,
+    windowsHide: true,
+  });
+}
+
+test("scan identifies Gea CLI-managed Vite IR projects", async t => {
+  const fixture = await makeFixture();
+  t.after(() => rm(fixture.temporary, { recursive: true, force: true }));
+  const output = join(fixture.temporary, "scan.json");
+  runCli("scan", fixture.config, output);
+  const stdout = await readFile(output).catch(() => null);
+  // Scan emits JSON to stdout rather than a report file.
+  assert.equal(stdout, null);
+  const result = execFileSync(process.execPath, [CLI, "scan", "--config", fixture.config], {
+    cwd: ROOT, encoding: "utf8", timeout: 30000,
+  });
+  assert.match(result, /geastack-gea-cli-vite-ir/);
+  assert.match(result, /"supportsGeaIrOutEnv": true/);
+});
+
+test("build and watch modes produce and measure a valid IR artifact", async t => {
+  const fixture = await makeFixture();
+  t.after(() => rm(fixture.temporary, { recursive: true, force: true }));
+  const buildOutput = join(fixture.temporary, "build.json");
+  const watchOutput = join(fixture.temporary, "watch.json");
+  runCli("build", fixture.config, buildOutput);
+  const build = JSON.parse(await readFile(buildOutput, "utf8"));
+  assert.equal(build.results[0].status, "ok");
+  assert.equal(build.results[0].build.samples[0].ir.schema, "gea-ir");
+  assert.equal(build.results[0].build.samples[0].ir.validJson, true);
+
+  runCli("watch", fixture.config, watchOutput);
+  const watch = JSON.parse(await readFile(watchOutput, "utf8"));
+  assert.equal(watch.results[0].watch.samples[0].status, "updated");
+  assert.ok(watch.results[0].watch.samples[0].updateLatencyMs >= 0);
+});
