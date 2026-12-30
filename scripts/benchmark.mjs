@@ -354,6 +354,18 @@ async function runWatch(config, options) {
     const samples = [];
     for (let run = 1; run <= runs; run += 1) {
       const originalSource = await readFile(sourcePath);
+      const mutation = project.mutation;
+      if (!mutation || typeof mutation.from !== "string" || typeof mutation.to !== "string" || mutation.from === mutation.to) {
+        samples.push({ run, status: "error", editError: "A semantic mutation with distinct string 'from' and 'to' values is required." });
+        continue;
+      }
+      const originalText = originalSource.toString("utf8");
+      const occurrences = originalText.split(mutation.from).length - 1;
+      if (occurrences !== 1) {
+        samples.push({ run, status: "error", editError: `Mutation source must occur exactly once; found ${occurrences} occurrences.` });
+        continue;
+      }
+      const mutatedSource = Buffer.from(originalText.replace(mutation.from, mutation.to), "utf8");
       await mkdir(dirname(irPath), { recursive: true });
       await rm(irPath, { force: true });
       const child = spawn(project.watchCommand, {
@@ -383,7 +395,7 @@ async function runWatch(config, options) {
         initialIr = await getArtifact(directory, project.irFile);
         const before = await stat(irPath, { bigint: true });
         const editStartedAt = performance.now();
-        await writeFile(sourcePath, Buffer.concat([originalSource, Buffer.from("\n")]));
+        await writeFile(sourcePath, mutatedSource);
         update = await waitForArtifactChange(irPath, before.mtimeNs, timeoutMs, settleMs, editStartedAt);
       } catch (error) {
         editError = String(error);
@@ -393,17 +405,20 @@ async function runWatch(config, options) {
       }
 
       const ir = await getArtifact(directory, project.irFile);
+      const irContentChanged = Boolean(initialIr?.sha256 && ir.sha256 && initialIr.sha256 !== ir.sha256);
       samples.push({
         run,
-        status: editError ? "error" : update.updated ? "updated" : "no-update",
+        status: editError ? "error" : !update.updated ? "no-update" : irContentChanged ? "updated-and-changed" : "updated-but-identical",
         updateLatencyMs: update.latencyMs,
         initialBuildReady, initialIr, exitCode, spawnError, ir,
-        irBytesChanged: initialIr?.sha256 !== ir.sha256, editError,
+        irBytesChanged: irContentChanged, irContentChanged,
+        mutation: { file: project.changeFile, from: mutation.from, to: mutation.to },
+        editError,
         stdoutTail: stdout.slice(-4000), stderrTail: stderr.slice(-4000),
       });
       console.log(`[${project.id}] watch ${run}/${runs}: ${samples.at(-1).status}`);
     }
-    const latencies = samples.filter(sample => sample.status === "updated").map(sample => sample.updateLatencyMs);
+    const latencies = samples.filter(sample => sample.status === "updated-and-changed").map(sample => sample.updateLatencyMs);
     results.push({
       id: project.id,
       status: latencies.length === runs ? "ok" : "incomplete",
