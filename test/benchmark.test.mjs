@@ -53,7 +53,8 @@ if (process.argv[2] === "watch") {
       buildCommand: "node fake-vite.mjs build",
       watchCommand: "node fake-vite.mjs watch",
       irFile: ".gea-benchmark/gea-ir.json",
-      changeFile: "index.tsx"
+      changeFile: "index.tsx",
+      mutation: { from: "value = 1", to: "value = 2" }
     }],
     runs: 1,
     watchRuns: 1,
@@ -97,6 +98,12 @@ test("build and watch modes produce and measure a valid IR artifact", async t =>
 
   runCli("watch", fixture.config, watchOutput);
   const watch = JSON.parse(await readFile(watchOutput, "utf8"));
-  assert.equal(watch.results[0].watch.samples[0].status, "updated");
+  assert.equal(watch.results[0].watch.samples[0].status, "updated-and-changed");
   assert.ok(watch.results[0].watch.samples[0].updateLatencyMs >= 0);
+  assert.equal(watch.results[0].watch.samples[0].irContentChanged, true);
+  assert.notEqual(
+    watch.results[0].watch.samples[0].initialIr.sha256,
+    watch.results[0].watch.samples[0].ir.sha256
+  );
+  assert.equal(await readFile(join(fixture.app, "index.tsx"), "utf8"), "export const value = 1;\n");
 });
