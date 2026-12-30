@@ -119,14 +119,17 @@ Build results include:
 
 Watch results include:
 
-- per-run initial build success;
+- per-run initial build status and diagnostic output;
 - semantic source-edit-to-IR-rewrite latency;
 - whether the IR SHA-256 changed after the edit;
 - median and p95 latency for updates that also changed IR content;
 - watcher exit status and captured output.
 
 A run is marked successful only when the command exits successfully and the IR
-artifact exists and matches the `gea-ir` schema/version contract. A missing update is reported as
+artifact exists and matches the `gea-ir` schema/version contract. A failed initial build is reported immediately as `initial-build-failed` when
+Vite/compiler error output or an early process exit is detected. If no failure
+signal or IR artifact appears before the configured deadline, the sample is
+reported as `initial-build-timeout`. A missing post-edit update is reported as
 `no-update`, not as a zero or fabricated latency.
 
 ## Interpreting results
@@ -152,6 +155,11 @@ tree instrumentation or compiler hooks and must not be inferred from wall time.
 - If a project produces no IR, verify that its Vite config loads
   `@geajs/vite-plugin` and that `GEA_IR_OUT` is present in the command
   environment.
+- If watch reports `initial-build-failed`, inspect `initialBuildError` and
+  the captured Vite output; the source mutation is not attempted.
+- If watch reports `initial-build-timeout`, verify that the watcher emits a
+  valid initial IR artifact and that its output contains recognizable Vite
+  build diagnostics when compilation fails.
 - If watch reports `no-update`, inspect the captured Vite output and confirm
   that the selected `changeFile` belongs to the app's dependency graph.
 
