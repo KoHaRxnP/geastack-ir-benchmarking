@@ -2,11 +2,53 @@
   "source": {
     "repository": "https://github.com/geastack/examples.git",
     "directory": ".cache/examples",
-    "installCommand": "npm install"
+    "installCommand": "npm ci"
   },
-  "projects": [],
+  "projects": [
+    {
+      "id": "counter-jsx",
+      "directory": ".cache/examples/apps/counter-jsx",
+      "buildCommand": "npx vite build",
+      "watchCommand": "npx vite build --watch",
+      "irFile": ".gea-benchmark/gea-ir.json",
+      "irEnvVariable": "GEA_IR_OUT",
+      "changeFile": "index.tsx",
+      "env": { "GEA_EMBEDDED_TARGET": "web" }
+    },
+    {
+      "id": "watch",
+      "directory": ".cache/examples/apps/watch",
+      "buildCommand": "npx vite build",
+      "watchCommand": "npx vite build --watch",
+      "irFile": ".gea-benchmark/gea-ir.json",
+      "irEnvVariable": "GEA_IR_OUT",
+      "changeFile": "index.tsx",
+      "env": { "GEA_EMBEDDED_TARGET": "web" }
+    },
+    {
+      "id": "virtual-list",
+      "directory": ".cache/examples/apps/virtual-list",
+      "buildCommand": "npx vite build",
+      "watchCommand": "npx vite build --watch",
+      "irFile": ".gea-benchmark/gea-ir.json",
+      "irEnvVariable": "GEA_IR_OUT",
+      "changeFile": "index.tsx",
+      "env": { "GEA_EMBEDDED_TARGET": "web" }
+    },
+    {
+      "id": "analog-clock",
+      "directory": ".cache/examples/apps/analog-clock",
+      "buildCommand": "npx vite build",
+      "watchCommand": "npx vite build --watch",
+      "irFile": ".gea-benchmark/gea-ir.json",
+      "irEnvVariable": "GEA_IR_OUT",
+      "changeFile": "index.tsx",
+      "env": { "GEA_EMBEDDED_TARGET": "web" }
+    }
+  ],
   "runs": 3,
-  "watchWarmupMs": 3000,
-  "watchTimeoutMs": 30000,
+  "watchRuns": 3,
+  "watchWarmupMs": 500,
+  "watchTimeoutMs": 60000,
   "settleMs": 500
 }
