@@ -323,7 +323,7 @@ async function waitForArtifactChange(path, beforeMtimeNs, timeoutMs, settleMs, s
 }
 
 async function runWatch(config, options) {
-  const sourceDirectory = await installSource(config);
+  const sourceDirectory = await installSource(config, { install: true });
   const projects = config.projects ?? [];
   if (!projects.length) throw new Error("No projects configured.");
   const runs = Number(options.runs ?? config.watchRuns ?? 3);
