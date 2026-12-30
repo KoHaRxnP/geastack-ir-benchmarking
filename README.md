@@ -121,7 +121,7 @@ Watch results include:
 - watcher exit status and captured output.
 
 A run is marked successful only when the command exits successfully and the IR
-artifact exists and contains valid JSON. A missing update is reported as
+artifact exists and matches the `gea-ir` schema/version contract. A missing update is reported as
 `no-update`, not as a zero or fabricated latency.
 
 ## Interpreting results
