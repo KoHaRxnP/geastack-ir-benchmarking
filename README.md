@@ -51,11 +51,13 @@ a GeaStack IR output is explicitly discoverable.
 Install the upstream examples workspace when needed:
 
 ```sh
-node scripts/benchmark.mjs install
+node scripts/benchmark.mjs install --config benchmark.config.example.json
 ```
 
-Copy `benchmark.config.example.json` to `benchmark.config.json`, then edit
-the project entries to point at real, verified IR-producing projects:
+Copy `benchmark.config.example.json` to `benchmark.config.json`. The projects
+array is intentionally empty: populate it only after the scan and source
+inspection identify a real GeaStack IR-producing project. Then add verified
+build/watch commands and the exact IR output path:
 
 ```sh
 node scripts/benchmark.mjs build --config benchmark.config.json
