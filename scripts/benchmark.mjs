@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_CONFIG = resolve(ROOT, "benchmark.config.json");
+const DEFAULT_CONFIG = resolve(ROOT, "benchmark.config.example.json");
 const DEFAULT_REPOSITORY = "https://github.com/geastack/examples.git";
 
 function parseArgs(argv) {
