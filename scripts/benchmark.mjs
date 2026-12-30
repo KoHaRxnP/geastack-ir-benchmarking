@@ -17,7 +17,7 @@ function parseArgs(argv) {
   const options = {};
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i];
-    if (!token.startsWith("--")) throw new Error(\`Unexpected argument: \${token}\`);
+    if (!token.startsWith("--")) throw new Error(\`Unexpected argument: ${token}\`);
     const key = token.slice(2);
     const value = rest[i + 1];
     if (!value || value.startsWith("--")) options[key] = true;
@@ -56,12 +56,12 @@ async function exists(path) {
 async function ensureExamples(directory, repository) {
   if (await exists(join(directory, ".git"))) return;
   if (await exists(directory)) {
-    throw new Error(\`Source directory exists but is not a Git checkout: \${directory}\`);
+    throw new Error(\`Source directory exists but is not a Git checkout: ${directory}\`);
   }
   await mkdir(dirname(directory), { recursive: true });
-  console.log(\`Cloning \${repository} into \${directory}\`);
-  const result = await runCommand(\`git clone --depth 1 "\${repository}" "\${directory}"\`, ROOT);
-  if (result.code !== 0) throw new Error(\`git clone failed:\\n\${result.stderr || result.stdout}\`);
+  console.log(\`Cloning ${repository} into ${directory}\`);
+  const result = await runCommand(\`git clone --depth 1 "${repository}" "${directory}"\`, ROOT);
+  if (result.code !== 0) throw new Error(\`git clone failed:\n${result.stderr || result.stdout}\`);
 }
 
 async function discoverProjects(sourceDirectory) {
@@ -93,24 +93,24 @@ async function discoverProjects(sourceDirectory) {
       const path = join(directory, name);
       if (await exists(path)) viteConfigs.push({ path: name, content: await readFile(path, "utf8") });
     }
-    const configText = viteConfigs.map(item => item.content).join("\\n");
+    const configText = viteConfigs.map(item => item.content).join("\n");
     const deps = [
       ...Object.keys(manifest.dependencies ?? {}),
       ...Object.keys(manifest.devDependencies ?? {}),
       ...Object.keys(manifest.peerDependencies ?? {}),
     ];
-    const hasGeaBuildScript = Object.values(manifest.scripts ?? {}).some(script => /\\bgea\\s+build\\b/.test(script));
+    const hasGeaBuildScript = Object.values(manifest.scripts ?? {}).some(script => /\bgea\s+build\b/.test(script));
     const hasGeaRuntime = manifest.gea?.runtime === "gea";
-    const importsGeajsVite = /@geajs\\/vite-plugin/.test(configText);
+    const importsGeajsVite = /@geajs\/vite-plugin/.test(configText);
     const supportsGeaIrOutEnv = deps.includes("@geajs/vite-plugin") && importsGeajsVite;
     let pipelineKind = "unknown";
     if (hasGeaRuntime && hasGeaBuildScript && supportsGeaIrOutEnv) pipelineKind = "geastack-gea-cli-vite-ir";
-    else if (deps.includes("@geastack/geatsc-plugin-gea") || /@geastack\\/geatsc-plugin-gea/.test(configText)) pipelineKind = "geastack-geatsc-plugin";
+    else if (deps.includes("@geastack/geatsc-plugin-gea") || /@geastack\/geatsc-plugin-gea/.test(configText)) pipelineKind = "geastack-geatsc-plugin";
     else if (supportsGeaIrOutEnv) pipelineKind = "geajs-vite-plugin";
     projects.push({
-      id: manifest.gea?.id ?? manifest.name ?? directory.split(/[\\\\/]/).at(-1),
+      id: manifest.gea?.id ?? manifest.name ?? directory.split(/[\\/]/).at(-1),
       name: manifest.gea?.name ?? manifest.name ?? null,
-      relativeDirectory: directory.slice(sourceDirectory.length + 1).replaceAll("\\\\", "/"),
+      relativeDirectory: directory.slice(sourceDirectory.length + 1).replaceAll("\\", "/"),
       entry: manifest.gea?.entry ?? null,
       runtime: manifest.gea?.runtime ?? null,
       scripts: manifest.scripts ?? {},
@@ -121,8 +121,8 @@ async function discoverProjects(sourceDirectory) {
         hasGeaRuntime,
         hasGeaBuildScript,
         supportsGeaIrOutEnv,
-        irEnabledInViteConfig: /\\bir\\s*:\\s*\\{[^}]*\\benabled\\s*:\\s*true/s.test(configText),
-        irOutput: configText.match(/\\boutFile\\s*:\\s*["'\`]([^"'\`]+)["'\`]/)?.[1] ?? null,
+        irEnabledInViteConfig: /\bir\s*:\s*\{[^}]*\benabled\s*:\s*true/s.test(configText),
+        irOutput: configText.match(/\boutFile\s*:\s*["'\`]([^"'\`]+)["'\`]/)?.[1] ?? null,
       },
     });
   }
@@ -176,7 +176,7 @@ function percentile(values, p) {
 
 async function loadConfig(path) {
   if (!await exists(path)) {
-    throw new Error(\`Missing config: \${path}. Copy benchmark.config.example.json to benchmark.config.json.\`);
+    throw new Error(\`Missing config: ${path}. Copy benchmark.config.example.json to benchmark.config.json.\`);
   }
   return JSON.parse(await readFile(path, "utf8"));
 }
@@ -186,9 +186,9 @@ async function installSource(config) {
   await ensureExamples(directory, config.source?.repository ?? DEFAULT_REPOSITORY);
   const command = config.source?.installCommand;
   if (command) {
-    console.log(\`Installing source workspace: \${command}\`);
+    console.log(\`Installing source workspace: ${command}\`);
     const result = await runCommand(command, directory);
-    if (result.code !== 0) throw new Error(\`Install failed:\\n\${result.stderr || result.stdout}\`);
+    if (result.code !== 0) throw new Error(\`Install failed:\n${result.stderr || result.stdout}\`);
   }
   return directory;
 }
@@ -205,11 +205,11 @@ function projectEnv(project, directory) {
 }
 
 async function writeReport(report, outputOption) {
-  const filename = \`\${report.mode}-\${new Date().toISOString().replaceAll(":", "-")}.json\`;
+  const filename = \`${report.mode}-${new Date().toISOString().replaceAll(":", "-")}.json\`;
   const path = resolve(ROOT, outputOption ?? join("results", filename));
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(report, null, 2) + "\\n");
-  console.log(\`\\nWrote \${path}\`);
+  await writeFile(path, JSON.stringify(report, null, 2) + "\n");
+  console.log(\`\nWrote ${path}\`);
   console.log(JSON.stringify(report.results ?? report, null, 2));
   return report;
 }
@@ -223,7 +223,7 @@ async function runBuild(config, options) {
   for (const project of projects) {
     const directory = projectDirectory(project);
     if (!await exists(directory)) {
-      results.push({ id: project.id, status: "skipped", reason: \`Directory not found: \${directory}\` });
+      results.push({ id: project.id, status: "skipped", reason: \`Directory not found: ${directory}\` });
       continue;
     }
     if (!project.buildCommand || !project.irFile) {
@@ -232,7 +232,7 @@ async function runBuild(config, options) {
     }
     const samples = [];
     for (let run = 1; run <= runs; run += 1) {
-      console.log(\`[\${project.id}] build \${run}/\${runs}: \${project.buildCommand}\`);
+      console.log(\`[${project.id}] build ${run}/${runs}: ${project.buildCommand}\`);
       const result = await runCommand(project.buildCommand, directory, { env: projectEnv(project, directory) });
       const ir = await getArtifact(directory, project.irFile);
       samples.push({
@@ -332,7 +332,7 @@ async function runWatch(config, options) {
   for (const project of projects) {
     const directory = projectDirectory(project);
     if (!await exists(directory)) {
-      results.push({ id: project.id, status: "skipped", reason: \`Directory not found: \${directory}\` });
+      results.push({ id: project.id, status: "skipped", reason: \`Directory not found: ${directory}\` });
       continue;
     }
     if (!project.watchCommand || !project.irFile || !project.changeFile) {
@@ -342,7 +342,7 @@ async function runWatch(config, options) {
     const irPath = resolve(directory, project.irFile);
     const sourcePath = resolve(directory, project.changeFile);
     if (!await exists(sourcePath)) {
-      results.push({ id: project.id, status: "skipped", reason: \`changeFile not found: \${sourcePath}\` });
+      results.push({ id: project.id, status: "skipped", reason: \`changeFile not found: ${sourcePath}\` });
       continue;
     }
 
@@ -371,11 +371,11 @@ async function runWatch(config, options) {
       let editError = null;
       try {
         initialBuildReady = await waitForArtifact(irPath, timeoutMs);
-        if (!initialBuildReady) throw new Error(\`Initial IR build timed out after \${timeoutMs}ms.\`);
+        if (!initialBuildReady) throw new Error(\`Initial IR build timed out after ${timeoutMs}ms.\`);
         if (warmupMs) await new Promise(resolvePromise => setTimeout(resolvePromise, warmupMs));
         const before = await stat(irPath, { bigint: true });
         const editStartedAt = performance.now();
-        await writeFile(sourcePath, Buffer.concat([originalSource, Buffer.from("\\n")]));
+        await writeFile(sourcePath, Buffer.concat([originalSource, Buffer.from("\n")]));
         update = await waitForArtifactChange(irPath, before.mtimeNs, timeoutMs, settleMs, editStartedAt);
       } catch (error) {
         editError = String(error);
@@ -392,7 +392,7 @@ async function runWatch(config, options) {
         initialBuildReady, exitCode, spawnError, ir, editError,
         stdoutTail: stdout.slice(-4000), stderrTail: stderr.slice(-4000),
       });
-      console.log(\`[\${project.id}] watch \${run}/\${runs}: \${samples.at(-1).status}\`);
+      console.log(\`[${project.id}] watch ${run}/${runs}: ${samples.at(-1).status}\`);
     }
     const latencies = samples.filter(sample => sample.status === "updated").map(sample => sample.updateLatencyMs);
     results.push({
@@ -436,7 +436,7 @@ async function main() {
   const config = await loadConfig(configPath);
   if (mode === "build") await runBuild(config, options);
   else if (mode === "watch") await runWatch(config, options);
-  else throw new Error(\`Unknown mode "\${mode}". Use scan, install, build, or watch.\`);
+  else throw new Error(\`Unknown mode "${mode}". Use scan, install, build, or watch.\`);
 }
 
 main().catch(error => {
