@@ -63,6 +63,10 @@
       "changeFile": "index.tsx",
       "env": {
         "GEA_EMBEDDED_TARGET": "web"
+      },
+      "mutation": {
+        "from": "mount(App)",
+        "to": "mount(App) // benchmark mutation"
       }
     }
   ],
