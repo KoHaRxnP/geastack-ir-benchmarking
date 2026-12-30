@@ -59,12 +59,17 @@ benchmark results unless you intend to publish them.
 | `npm run watch` | Start Vite build-watch, apply a configured semantic source mutation, and measure IR rewrite latency plus IR-content change |
 | `npm run install:examples` | Install the examples workspace with `npm ci` |
 
-Override the config or repetition count:
+Override the config, warm-up count, or measured repetition count:
 
 ```sh
-node scripts/benchmark.mjs build --config benchmark.config.json --runs 5
-node scripts/benchmark.mjs watch --config benchmark.config.json --runs 5
+node scripts/benchmark.mjs build --config benchmark.config.json --warmup-runs 2 --runs 30
+node scripts/benchmark.mjs watch --config benchmark.config.json --warmup-runs 2 --runs 30
 ```
+
+Warm-up runs execute before measured runs and are stored separately; they are
+never included in latency statistics. The defaults are two warm-ups and 30
+measured runs for both modes. Increase the run count when measurements are
+noisy, and keep machine load and power settings consistent.
 
 ## Configuration
 
@@ -85,8 +90,10 @@ Each project entry supports:
 
 Global settings:
 
-- `runs`: clean build repetitions (default: 3);
-- `watchRuns`: watcher repetitions (default: 3);
+- `runs`: measured clean build repetitions (default: 30);
+- `warmupRuns`: clean build warm-up repetitions, excluded from statistics (default: 2);
+- `watchRuns`: measured watcher repetitions (default: 30);
+- `watchWarmupRuns`: watcher warm-up repetitions, excluded from statistics (default: 2);
 - `watchWarmupMs`: quiet period after the watcher's initial IR output (default: 1000);
 - `watchTimeoutMs`: timeout for initial IR generation and each update (default: 60000);
 - `settleMs`: quiet period after the IR artifact's timestamp changes (default: 500).
@@ -112,7 +119,9 @@ Reports are written to `results/<mode>-<timestamp>.json` by default.
 
 Build results include:
 
-- wall-clock duration per run, median, and p95;
+- warm-up and measured samples in separate arrays;
+- successful measured-run count and failure count;
+- min, median, p90, p95, and max wall-clock duration;
 - process exit status and stderr tail;
 - IR file existence, byte size, modification time, SHA-256;
 - JSON validity, schema/version, and available module/component/store counts.
@@ -122,7 +131,20 @@ Watch results include:
 - per-run initial build status and diagnostic output;
 - semantic source-edit-to-IR-rewrite latency;
 - whether the IR SHA-256 changed after the edit;
-- median and p95 latency for updates that also changed IR content;
+- warm-up and measured samples in separate arrays;
+- successful measured-run count and failure count;
+- min, median, p90, p95, and max latency for updates that also changed IR content;
+
+Both report types include environment metadata: OS/platform release, architecture,
+Node.js and npm versions, CPU model and logical core count, total memory, and
+declared/lockfile-resolved versions of GeaStack/GeaJS dependencies found in
+configured example manifests. Package versions are best-effort and may be null
+when a package is not represented in the examples workspace lockfile.
+
+Percentiles use the nearest-rank method: sort successful measured samples and
+select the value at rank `ceil(p × n)` (one-based). Warm-up runs, failed
+commands, invalid IR artifacts, and unsuccessful watch updates are excluded
+from latency statistics. Failure counts remain visible separately.
 - watcher exit status and captured output.
 
 A run is marked successful only when the command exits successfully and the IR
@@ -136,6 +158,8 @@ reported as `initial-build-timeout`. A missing post-edit update is reported as
 ## Interpreting results
 
 - `build.durationMs` is end-to-end command wall time, not compiler CPU time.
+- Statistics use measured runs only; warm-up samples are retained for inspection but excluded.
+- p90/p95 are nearest-rank estimates and should not be over-interpreted with very small sample counts.
 - `watch.updateLatencyMs` begins immediately before the source edit and ends
   when the IR file's high-resolution modification timestamp changes.
 - `ir.sha256` helps distinguish byte-identical output from changed output.
