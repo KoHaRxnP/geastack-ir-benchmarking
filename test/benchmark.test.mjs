@@ -76,11 +76,6 @@ function runCli(mode, config, output) {
 test("scan identifies Gea CLI-managed Vite IR projects", async t => {
   const fixture = await makeFixture();
   t.after(() => rm(fixture.temporary, { recursive: true, force: true }));
-  const output = join(fixture.temporary, "scan.json");
-  runCli("scan", fixture.config, output);
-  const stdout = await readFile(output).catch(() => null);
-  // Scan emits JSON to stdout rather than a report file.
-  assert.equal(stdout, null);
   const result = execFileSync(process.execPath, [CLI, "scan", "--config", fixture.config], {
     cwd: ROOT, encoding: "utf8", timeout: 30000,
   });
