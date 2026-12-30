@@ -296,13 +296,51 @@ async function terminateProcessTree(child) {
   await waitForClose(child, 2000);
 }
 
-async function waitForArtifact(path, timeoutMs) {
-  const start = performance.now();
-  while (performance.now() - start < timeoutMs) {
-    if (await exists(path)) return true;
-    await new Promise(resolvePromise => setTimeout(resolvePromise, 50));
+function findInitialBuildFailure(output) {
+  const patterns = [
+    /error during build:/i,
+    /\\bbuild failed\\b/i,
+    /\\brolluperror\\b/i,
+    /\\bidentifier .+ has already been declared\\b/i,
+  ];
+  for (const pattern of patterns) {
+    const match = output.match(pattern);
+    if (match) {
+      const line = output.slice(0, match.index).split(/\\r?\\n/).length;
+      return output.split(/\\r?\\n/)[line - 1]?.trim() || match[0];
+    }
   }
-  return false;
+  return null;
+}
+
+async function waitForInitialBuild(path, child, timeoutMs, getOutput, getSpawnError, getExitCode) {
+  const startedAt = performance.now();
+  while (performance.now() - startedAt < timeoutMs) {
+    const spawnError = getSpawnError();
+    const failure = findInitialBuildFailure(getOutput());
+    if (spawnError || failure) {
+      return {
+        ready: false,
+        status: "initial-build-failed",
+        error: spawnError ?? failure,
+      };
+    }
+    const exitCode = getExitCode();
+    if (exitCode !== null) {
+      return {
+        ready: false,
+        status: "initial-build-failed",
+        error: `Watch process exited before producing the initial IR (exit code: ${exitCode}).`,
+      };
+    }
+    if (await exists(path)) return { ready: true, status: "ready", error: null };
+    await new Promise(resolvePromise => setTimeout(resolvePromise, 25));
+  }
+  return {
+    ready: false,
+    status: "initial-build-timeout",
+    error: `Initial IR build timed out after ${timeoutMs}ms.`,
+  };
 }
 
 async function waitForArtifactChange(path, beforeMtimeNs, timeoutMs, settleMs, startedAt) {
@@ -385,20 +423,33 @@ async function runWatch(config, options) {
       child.once("close", code => { exitCode = code; });
 
       let initialBuildReady = false;
+      let initialBuildStatus = null;
+      let initialBuildError = null;
       let initialIr = null;
       let updatedIr = null;
       let update = { updated: false, latencyMs: null };
       let editError = null;
       try {
-        initialBuildReady = await waitForArtifact(irPath, timeoutMs);
-        if (!initialBuildReady) throw new Error(`Initial IR build timed out after ${timeoutMs}ms.`);
-        if (warmupMs) await new Promise(resolvePromise => setTimeout(resolvePromise, warmupMs));
-        initialIr = await getArtifact(directory, project.irFile);
-        const before = await stat(irPath, { bigint: true });
-        const editStartedAt = performance.now();
-        await writeFile(sourcePath, mutatedSource);
-        update = await waitForArtifactChange(irPath, before.mtimeNs, timeoutMs, settleMs, editStartedAt);
-        if (update.updated) updatedIr = await getArtifact(directory, project.irFile);
+        const initialBuild = await waitForInitialBuild(
+          irPath,
+          child,
+          timeoutMs,
+          () => `${stdout}\\n${stderr}`,
+          () => spawnError,
+          () => exitCode,
+        );
+        initialBuildReady = initialBuild.ready;
+        initialBuildStatus = initialBuild.status;
+        initialBuildError = initialBuild.error;
+        if (initialBuildReady) {
+          if (warmupMs) await new Promise(resolvePromise => setTimeout(resolvePromise, warmupMs));
+          initialIr = await getArtifact(directory, project.irFile);
+          const before = await stat(irPath, { bigint: true });
+          const editStartedAt = performance.now();
+          await writeFile(sourcePath, mutatedSource);
+          update = await waitForArtifactChange(irPath, before.mtimeNs, timeoutMs, settleMs, editStartedAt);
+          if (update.updated) updatedIr = await getArtifact(directory, project.irFile);
+        }
       } catch (error) {
         editError = String(error);
       } finally {
@@ -410,9 +461,9 @@ async function runWatch(config, options) {
       const irContentChanged = Boolean(initialIr?.sha256 && ir.sha256 && initialIr.sha256 !== ir.sha256);
       samples.push({
         run,
-        status: editError ? "error" : !update.updated ? "no-update" : irContentChanged ? "updated-and-changed" : "updated-but-identical",
+        status: editError ? "error" : initialBuildStatus !== "ready" ? initialBuildStatus : !update.updated ? "no-update" : irContentChanged ? "updated-and-changed" : "updated-but-identical",
         updateLatencyMs: update.latencyMs,
-        initialBuildReady, initialIr, exitCode, spawnError, ir,
+        initialBuildReady, initialBuildStatus, initialBuildError, initialIr, exitCode, spawnError, ir,
         irBytesChanged: irContentChanged, irContentChanged,
         mutation: { file: project.changeFile, from: mutation.from, to: mutation.to },
         editError,
