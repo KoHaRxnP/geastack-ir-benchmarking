@@ -44,6 +44,9 @@ if (process.argv[2] === "watch") {
   setInterval(() => {}, 1000);
 }
 `);
+  await writeFile(join(app, "fake-vite-fail.mjs"), `console.error("error during build: synthetic initial build failure");
+setInterval(() => {}, 1000);
+`);
   const config = join(temporary, "benchmark.config.json");
   await writeFile(config, JSON.stringify({
     source: { directory: source },
@@ -106,4 +109,29 @@ test("build and watch modes produce and measure a valid IR artifact", async t =>
     watch.results[0].watch.samples[0].ir.sha256
   );
   assert.equal(await readFile(join(fixture.app, "index.tsx"), "utf8"), "export const value = 1;\n");
+});
+
+
+test("watch mode detects an initial build error without waiting for the timeout", async t => {
+  const fixture = await makeFixture();
+  t.after(() => rm(fixture.temporary, { recursive: true, force: true }));
+  const config = JSON.parse(await readFile(fixture.config, "utf8"));
+  config.projects[0].watchCommand = "node fake-vite-fail.mjs";
+  config.watchTimeoutMs = 10000;
+  await writeFile(fixture.config, JSON.stringify(config, null, 2));
+
+  const output = join(fixture.temporary, "watch-failure.json");
+  const startedAt = performance.now();
+  runCli("watch", fixture.config, output);
+  const elapsedMs = performance.now() - startedAt;
+  const report = JSON.parse(await readFile(output, "utf8"));
+  const sample = report.results[0].watch.samples[0];
+
+  assert.ok(elapsedMs < 3000, `expected early failure detection, took ${elapsedMs}ms`);
+  assert.equal(report.results[0].status, "incomplete");
+  assert.equal(sample.status, "initial-build-failed");
+  assert.equal(sample.initialBuildReady, false);
+  assert.equal(sample.initialBuildStatus, "initial-build-failed");
+  assert.match(sample.initialBuildError, /error during build: synthetic initial build failure/);
+  assert.equal(await readFile(join(fixture.app, "index.tsx"), "utf8"), "export const value = 1;\\n");
 });
