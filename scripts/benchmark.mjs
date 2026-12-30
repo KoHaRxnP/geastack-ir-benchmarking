@@ -358,17 +358,13 @@ async function runWatch(config, options) {
       await new Promise((resolvePromise) => setTimeout(resolvePromise, warmupMs));
       const before = await stat(irPath);
       await writeFile(sourcePath, Buffer.concat([originalSource, Buffer.from("\n")]));
-      const editStartedAt = performance.now();
       const observed = await waitForArtifactChange(
         irPath,
         before.mtimeMs,
         timeoutMs,
         settleMs,
       );
-      update = {
-        ...observed,
-        latencyMs: observed.updated ? performance.now() - editStartedAt - settleMs : null,
-      };
+      update = observed;
     } catch (error) {
       editError = String(error);
     } finally {
@@ -428,7 +424,7 @@ async function main() {
   const { mode, options } = parseArgs(process.argv.slice(2));
   const configPath = resolve(ROOT, options.config ?? DEFAULT_CONFIG);
   if (mode === "scan" || mode === "install") {
-    const config = await loadConfig(configPath).catch((error) => {
+    const config = await loadConfig(configPath).catch(async (error) => {
       if (mode === "scan" && !await exists(configPath)) {
         return {
           source: { repository: DEFAULT_REPOSITORY, directory: ".cache/examples" },
