@@ -313,7 +313,7 @@ function findInitialBuildFailure(output) {
   return null;
 }
 
-async function waitForInitialBuild(path, child, timeoutMs, getOutput, getSpawnError, getExitCode) {
+async function waitForInitialBuild(path, timeoutMs, getOutput, getSpawnError, getExitCode) {
   const startedAt = performance.now();
   while (performance.now() - startedAt < timeoutMs) {
     const spawnError = getSpawnError();
@@ -432,7 +432,6 @@ async function runWatch(config, options) {
       try {
         const initialBuild = await waitForInitialBuild(
           irPath,
-          child,
           timeoutMs,
           () => `${stdout}\\n${stderr}`,
           () => spawnError,
