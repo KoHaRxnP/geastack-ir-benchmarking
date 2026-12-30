@@ -126,7 +126,8 @@ Watch results include:
 - watcher exit status and captured output.
 
 A run is marked successful only when the command exits successfully and the IR
-artifact exists and matches the `gea-ir` schema/version contract. A failed initial build is reported immediately as `initial-build-failed` when
+artifact exists and matches the `gea-ir` schema/version contract. A failed
+initial build is reported immediately as `initial-build-failed` when
 Vite/compiler error output or an early process exit is detected. If no failure
 signal or IR artifact appears before the configured deadline, the sample is
 reported as `initial-build-timeout`. A missing post-edit update is reported as
