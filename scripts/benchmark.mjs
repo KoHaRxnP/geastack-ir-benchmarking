@@ -292,15 +292,17 @@ async function runBuild(config, options) {
 
 async function waitForArtifactChange(path, previousMtimeMs, timeoutMs, settleMs) {
   const startedAt = performance.now();
-  let changedAt = null;
+  let lastObservedMtimeMs = previousMtimeMs;
+  let lastChangeAt = null;
   while (performance.now() - startedAt < timeoutMs) {
     if (await exists(path)) {
       const current = await stat(path);
-      if (current.mtimeMs > previousMtimeMs) {
-        changedAt ??= performance.now();
-        if (performance.now() - changedAt >= settleMs) {
-          return { updated: true, latencyMs: changedAt - startedAt };
-        }
+      if (current.mtimeMs > previousMtimeMs && current.mtimeMs !== lastObservedMtimeMs) {
+        lastObservedMtimeMs = current.mtimeMs;
+        lastChangeAt = performance.now();
+      }
+      if (lastChangeAt !== null && performance.now() - lastChangeAt >= settleMs) {
+        return { updated: true, latencyMs: lastChangeAt - startedAt };
       }
     }
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 50));
