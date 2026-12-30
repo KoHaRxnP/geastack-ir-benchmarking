@@ -12,8 +12,14 @@
       "watchCommand": "npx vite build --watch",
       "irFile": ".gea-benchmark/gea-ir.json",
       "irEnvVariable": "GEA_IR_OUT",
-      "changeFile": "index.tsx",
-      "env": { "GEA_EMBEDDED_TARGET": "web" }
+      "changeFile": "components/App.tsx",
+      "env": {
+        "GEA_EMBEDDED_TARGET": "web"
+      },
+      "mutation": {
+        "from": "status = 'Ready'",
+        "to": "status = 'Ready!'"
+      }
     },
     {
       "id": "watch",
@@ -22,8 +28,14 @@
       "watchCommand": "npx vite build --watch",
       "irFile": ".gea-benchmark/gea-ir.json",
       "irEnvVariable": "GEA_IR_OUT",
-      "changeFile": "index.tsx",
-      "env": { "GEA_EMBEDDED_TARGET": "web" }
+      "changeFile": "components/App.tsx",
+      "env": {
+        "GEA_EMBEDDED_TARGET": "web"
+      },
+      "mutation": {
+        "from": "GeaOS",
+        "to": "GeaStack"
+      }
     },
     {
       "id": "virtual-list",
@@ -32,8 +44,14 @@
       "watchCommand": "npx vite build --watch",
       "irFile": ".gea-benchmark/gea-ir.json",
       "irEnvVariable": "GEA_IR_OUT",
-      "changeFile": "index.tsx",
-      "env": { "GEA_EMBEDDED_TARGET": "web" }
+      "changeFile": "components/App.tsx",
+      "env": {
+        "GEA_EMBEDDED_TARGET": "web"
+      },
+      "mutation": {
+        "from": "'Mixed rows'",
+        "to": "'Mixed items'"
+      }
     },
     {
       "id": "analog-clock",
@@ -43,7 +61,9 @@
       "irFile": ".gea-benchmark/gea-ir.json",
       "irEnvVariable": "GEA_IR_OUT",
       "changeFile": "index.tsx",
-      "env": { "GEA_EMBEDDED_TARGET": "web" }
+      "env": {
+        "GEA_EMBEDDED_TARGET": "web"
+      }
     }
   ],
   "runs": 3,
