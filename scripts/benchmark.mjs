@@ -237,7 +237,7 @@ async function runBuild(config, options) {
     for (let run = 1; run <= runs; run += 1) {
       console.log(`[${project.id}] build ${run}/${runs}: ${project.buildCommand}`);
       const result = await runCommand(project.buildCommand, directory, { env: projectEnv(project, directory) });
-      const ir = updatedIr ?? await getArtifact(directory, project.irFile);
+      const ir = await getArtifact(directory, project.irFile);
       samples.push({
         run, exitCode: result.code, signal: result.signal,
         durationMs: result.durationMs, ir,
@@ -406,7 +406,7 @@ async function runWatch(config, options) {
         await terminateProcessTree(child);
       }
 
-      const ir = await getArtifact(directory, project.irFile);
+      const ir = updatedIr ?? await getArtifact(directory, project.irFile);
       const irContentChanged = Boolean(initialIr?.sha256 && ir.sha256 && initialIr.sha256 !== ir.sha256);
       samples.push({
         run,
