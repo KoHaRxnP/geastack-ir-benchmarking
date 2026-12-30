@@ -371,12 +371,14 @@ async function runWatch(config, options) {
       child.once("close", code => { exitCode = code; });
 
       let initialBuildReady = false;
+      let initialIr = null;
       let update = { updated: false, latencyMs: null };
       let editError = null;
       try {
         initialBuildReady = await waitForArtifact(irPath, timeoutMs);
         if (!initialBuildReady) throw new Error(`Initial IR build timed out after ${timeoutMs}ms.`);
         if (warmupMs) await new Promise(resolvePromise => setTimeout(resolvePromise, warmupMs));
+        initialIr = await getArtifact(directory, project.irFile);
         const before = await stat(irPath, { bigint: true });
         const editStartedAt = performance.now();
         await writeFile(sourcePath, Buffer.concat([originalSource, Buffer.from("\n")]));
@@ -393,7 +395,8 @@ async function runWatch(config, options) {
         run,
         status: editError ? "error" : update.updated ? "updated" : "no-update",
         updateLatencyMs: update.latencyMs,
-        initialBuildReady, exitCode, spawnError, ir, editError,
+        initialBuildReady, initialIr, exitCode, spawnError, ir,
+        irBytesChanged: initialIr?.sha256 !== ir.sha256, editError,
         stdoutTail: stdout.slice(-4000), stderrTail: stderr.slice(-4000),
       });
       console.log(`[${project.id}] watch ${run}/${runs}: ${samples.at(-1).status}`);
