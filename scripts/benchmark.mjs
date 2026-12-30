@@ -237,7 +237,7 @@ async function runBuild(config, options) {
     for (let run = 1; run <= runs; run += 1) {
       console.log(`[${project.id}] build ${run}/${runs}: ${project.buildCommand}`);
       const result = await runCommand(project.buildCommand, directory, { env: projectEnv(project, directory) });
-      const ir = await getArtifact(directory, project.irFile);
+      const ir = updatedIr ?? await getArtifact(directory, project.irFile);
       samples.push({
         run, exitCode: result.code, signal: result.signal,
         durationMs: result.durationMs, ir,
@@ -386,6 +386,7 @@ async function runWatch(config, options) {
 
       let initialBuildReady = false;
       let initialIr = null;
+      let updatedIr = null;
       let update = { updated: false, latencyMs: null };
       let editError = null;
       try {
@@ -397,6 +398,7 @@ async function runWatch(config, options) {
         const editStartedAt = performance.now();
         await writeFile(sourcePath, mutatedSource);
         update = await waitForArtifactChange(irPath, before.mtimeNs, timeoutMs, settleMs, editStartedAt);
+        if (update.updated) updatedIr = await getArtifact(directory, project.irFile);
       } catch (error) {
         editError = String(error);
       } finally {
