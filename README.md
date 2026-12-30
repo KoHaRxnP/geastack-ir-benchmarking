@@ -78,7 +78,9 @@ Each project entry supports:
 | `watchCommand` | watch | Long-running watcher command; it must create the IR once on startup |
 | `irFile` | yes | IR artifact path relative to the project directory |
 | `irEnvVariable` | no | Environment variable receiving the absolute IR output path; defaults to `GEA_IR_OUT` |
-| `changeFile` | watch | Existing source file to mutate during the watch test |\n| `mutation.from` | watch | Exact source text that must occur exactly once |\n| `mutation.to` | watch | Replacement text; must differ from `mutation.from` |
+| `changeFile` | watch | Existing source file to mutate during the watch test |
+| `mutation.from` | watch | Exact source text that must occur exactly once |
+| `mutation.to` | watch | Replacement text; must differ from `mutation.from` |
 | `env` | no | Additional environment variables for build/watch commands |
 
 Global settings:
@@ -90,16 +92,18 @@ Global settings:
 - `settleMs`: quiet period after the IR artifact's timestamp changes (default: 500).
 
 The watch test deletes only the dedicated benchmark IR artifact, starts the
-watch process, waits for its initial build, appends a newline to the configured
-source file, and waits for the IR artifact to be rewritten. It restores the
-source file in a `finally` block and terminates the entire process tree
-(`taskkill /T /F` on Windows).
+watch process, waits for its initial build, then replaces the configured
+`mutation.from` text with `mutation.to`. The source text must occur exactly
+once; otherwise the sample fails rather than silently measuring the wrong edit.
+The original source is restored in a `finally` block and the entire process
+tree is terminated (`taskkill /T /F` on Windows).
 
-The newline edit is intentionally syntax-neutral. It tests invalidation and
-artifact regeneration without introducing app-specific code transformations.
-It does not measure the cost of adding/removing a component or changing props;
-those semantic scenarios can be added once a stable mutation fixture is
-defined.
+A watch sample counts as successful only when the IR artifact is rewritten
+and its SHA-256 differs from the initial artifact (`updated-and-changed`).
+A timestamp update with identical IR bytes is recorded separately as
+`updated-but-identical` and does not count as a successful semantic update.
+The report captures the post-mutation IR before restoring the original source,
+and records the mutation and before/after IR hashes for auditability.
 
 ## Results
 
@@ -116,8 +120,9 @@ Build results include:
 Watch results include:
 
 - per-run initial build success;
-- source-edit-to-IR-rewrite latency;
-- median and p95 latency;
+- semantic source-edit-to-IR-rewrite latency;
+- whether the IR SHA-256 changed after the edit;
+- median and p95 latency for updates that also changed IR content;
 - watcher exit status and captured output.
 
 A run is marked successful only when the command exits successfully and the IR
