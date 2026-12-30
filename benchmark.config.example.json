@@ -1,0 +1,21 @@
+{
+  "source": {
+    "repository": "https://github.com/geastack/examples.git",
+    "directory": ".cache/examples",
+    "installCommand": "npm install"
+  },
+  "projects": [
+    {
+      "id": "example-project",
+      "directory": ".cache/examples/apps/example-project",
+      "buildCommand": "npm run build",
+      "watchCommand": "npx vite build --watch",
+      "irFile": "dist/gea-ir.json",
+      "changeFile": "index.tsx"
+    }
+  ],
+  "runs": 3,
+  "watchWarmupMs": 3000,
+  "watchTimeoutMs": 30000,
+  "settleMs": 500
+}
