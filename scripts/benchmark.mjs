@@ -31,6 +31,7 @@ function runCommand(command, cwd, { env = process.env, capture = true } = {}) {
     const startedAt = performance.now();
     const child = spawn(command, {
       cwd, shell: true, windowsHide: true,
+      detached: process.platform !== "win32",
       stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
       env,
     });
@@ -181,11 +182,11 @@ async function loadConfig(path) {
   return JSON.parse(await readFile(path, "utf8"));
 }
 
-async function installSource(config) {
+async function installSource(config, { install = false } = {}) {
   const directory = resolve(ROOT, config.source?.directory ?? ".cache/examples");
   await ensureExamples(directory, config.source?.repository ?? DEFAULT_REPOSITORY);
   const command = config.source?.installCommand;
-  if (command) {
+  if (install && command && !await exists(join(directory, "node_modules"))) {
     console.log(`Installing source workspace: ${command}`);
     const result = await runCommand(command, directory);
     if (result.code !== 0) throw new Error(`Install failed:\n${result.stderr || result.stdout}`);
@@ -215,7 +216,7 @@ async function writeReport(report, outputOption) {
 }
 
 async function runBuild(config, options) {
-  const sourceDirectory = await installSource(config);
+  const sourceDirectory = await installSource(config, { install: true });
   const projects = config.projects ?? [];
   if (!projects.length) throw new Error("No projects configured.");
   const runs = Number(options.runs ?? config.runs ?? 3);
@@ -284,9 +285,11 @@ async function terminateProcessTree(child) {
       killer.once("close", resolvePromise);
     });
   } else {
-    child.kill("SIGTERM");
+    try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
     await waitForClose(child, 2000);
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child.exitCode === null && child.signalCode === null) {
+      try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+    }
   }
   await waitForClose(child, 2000);
 }
@@ -353,6 +356,7 @@ async function runWatch(config, options) {
       await rm(irPath, { force: true });
       const child = spawn(project.watchCommand, {
         cwd: directory, shell: true, windowsHide: true,
+        detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"], env: projectEnv(project, directory),
       });
       let stdout = "";
@@ -424,7 +428,7 @@ async function main() {
       }
       throw error;
     });
-    const sourceDirectory = await installSource(config);
+    const sourceDirectory = await installSource(config, { install: mode === "install" });
     if (mode === "install") return;
     const projects = await discoverProjects(sourceDirectory);
     console.log(JSON.stringify({
