@@ -139,6 +139,8 @@ async function readIrSummary(path) {
     const ir = JSON.parse(await readFile(path, "utf8"));
     return {
       validJson: true,
+      validGeaIr: ir.schema === "gea-ir" && ir.version === 1 &&
+        Array.isArray(ir.modules) && Array.isArray(ir.components) && Array.isArray(ir.stores),
       schema: ir.schema ?? null,
       version: ir.version ?? null,
       moduleCount: Array.isArray(ir.modules) ? ir.modules.length : null,
@@ -247,7 +249,7 @@ async function runBuild(config, options) {
     const durations = successful.map(sample => sample.durationMs);
     results.push({
       id: project.id,
-      status: successful.length === runs && successful.every(sample => sample.ir.exists && sample.ir.validJson)
+      status: successful.length === runs && successful.every(sample => sample.ir.exists && sample.ir.validGeaIr)
         ? "ok" : "failed",
       build: {
         command: project.buildCommand, samples,
