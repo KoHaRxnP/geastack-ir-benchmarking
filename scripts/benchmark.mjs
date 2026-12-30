@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
+import os from "node:os";
 import {
   access, mkdir, readFile, readdir, rm, stat, writeFile,
 } from "node:fs/promises";
@@ -177,6 +178,64 @@ function percentile(values, p) {
   return sorted[Math.max(0, Math.ceil(sorted.length * p) - 1)];
 }
 
+function summarize(values) {
+  if (!values.length) {
+    return { count: 0, minMs: null, medianMs: null, p90Ms: null, p95Ms: null, maxMs: null };
+  }
+  return {
+    count: values.length,
+    minMs: Math.min(...values),
+    medianMs: median(values),
+    p90Ms: percentile(values, 0.90),
+    p95Ms: percentile(values, 0.95),
+    maxMs: Math.max(...values),
+  };
+}
+
+async function collectEnvironment(sourceDirectory, projects) {
+  const npmResult = await runCommand("npm --version", ROOT);
+  const lockPath = join(sourceDirectory, "package-lock.json");
+  let lockPackages = {};
+  try {
+    const lock = JSON.parse(await readFile(lockPath, "utf8"));
+    lockPackages = lock.packages ?? {};
+  } catch { /* lockfile metadata is optional */ }
+
+  const geaPackages = {};
+  for (const project of projects) {
+    const manifestPath = join(projectDirectory(project), "package.json");
+    try {
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+      const declared = {
+        ...manifest.dependencies,
+        ...manifest.devDependencies,
+        ...manifest.peerDependencies,
+      };
+      for (const [name, version] of Object.entries(declared)) {
+        if (!name.startsWith("@geastack/") && !name.startsWith("@geajs/")) continue;
+        const lockEntry = lockPackages[`node_modules/${name}`];
+        geaPackages[name] = {
+          declared: version,
+          installed: lockEntry?.version ?? null,
+        };
+      }
+    } catch { /* missing project manifests are represented by an empty package map */ }
+  }
+
+  const cpuList = os.cpus();
+  return {
+    platform: process.platform,
+    platformRelease: os.release(),
+    arch: process.arch,
+    node: process.version,
+    npm: npmResult.code === 0 ? npmResult.stdout.trim() : null,
+    cpuModel: cpuList[0]?.model ?? null,
+    logicalCpuCount: cpuList.length,
+    totalMemoryBytes: os.totalmem(),
+    geaPackages,
+  };
+}
+
 async function loadConfig(path) {
   if (!await exists(path)) {
     throw new Error(`Missing config: ${path}. Copy benchmark.config.example.json to benchmark.config.json.`);
@@ -221,7 +280,11 @@ async function runBuild(config, options) {
   const sourceDirectory = await installSource(config, { install: true });
   const projects = config.projects ?? [];
   if (!projects.length) throw new Error("No projects configured.");
-  const runs = Number(options.runs ?? config.runs ?? 3);
+  const runs = Number(options.runs ?? config.runs ?? 30);
+  const warmupRuns = Number(options["warmup-runs"] ?? config.warmupRuns ?? 2);
+  if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(warmupRuns) || warmupRuns < 0) {
+    throw new Error("runs must be a positive integer and warmupRuns must be a non-negative integer.");
+  }
   const results = [];
   for (const project of projects) {
     const directory = projectDirectory(project);
@@ -234,37 +297,43 @@ async function runBuild(config, options) {
       continue;
     }
     const samples = [];
-    for (let run = 1; run <= runs; run += 1) {
-      console.log(`[${project.id}] build ${run}/${runs}: ${project.buildCommand}`);
-      const result = await runCommand(project.buildCommand, directory, { env: projectEnv(project, directory) });
-      const ir = await getArtifact(directory, project.irFile);
-      samples.push({
-        run, exitCode: result.code, signal: result.signal,
-        durationMs: result.durationMs, ir,
-        stderrTail: result.stderr.slice(-4000),
-      });
-      if (result.code !== 0) break;
+    const warmupSamples = [];
+    for (const [phase, count, target] of [
+      ["warmup", warmupRuns, warmupSamples],
+      ["measured", runs, samples],
+    ]) {
+      for (let run = 1; run <= count; run += 1) {
+        console.log(`[${project.id}] build ${phase} ${run}/${count}: ${project.buildCommand}`);
+        const result = await runCommand(project.buildCommand, directory, { env: projectEnv(project, directory) });
+        const ir = await getArtifact(directory, project.irFile);
+        target.push({
+          run, exitCode: result.code, signal: result.signal,
+          durationMs: result.durationMs, ir,
+          stderrTail: result.stderr.slice(-4000),
+        });
+      }
     }
-    const successful = samples.filter(sample => sample.exitCode === 0);
-    const durations = successful.map(sample => sample.durationMs);
+    const validSamples = samples.filter(sample =>
+      sample.exitCode === 0 && sample.ir.exists && sample.ir.validGeaIr
+    );
+    const durations = validSamples.map(sample => sample.durationMs);
     results.push({
       id: project.id,
-      status: successful.length === runs && successful.every(sample => sample.ir.exists && sample.ir.validGeaIr)
-        ? "ok" : "failed",
+      status: validSamples.length === runs ? "ok" : "failed",
       build: {
-        command: project.buildCommand, samples,
-        successfulRuns: successful.length,
-        medianDurationMs: median(durations),
-        p95DurationMs: percentile(durations, 0.95),
-        allRunsProducedValidIr: successful.length === runs &&
-          successful.every(sample => sample.ir.exists && sample.ir.validJson),
+        command: project.buildCommand, warmupSamples, samples,
+        warmupRuns, requestedRuns: runs,
+        successfulRuns: validSamples.length,
+        failedRuns: runs - validSamples.length,
+        statistics: summarize(durations),
+        allRunsProducedValidIr: validSamples.length === runs,
       },
     });
   }
+  const environment = await collectEnvironment(sourceDirectory, projects);
   return writeReport({
-    schemaVersion: 2, mode: "build", generatedAt: new Date().toISOString(),
-    machine: { platform: process.platform, arch: process.arch, node: process.version },
-    sourceDirectory, results,
+    schemaVersion: 3, mode: "build", generatedAt: new Date().toISOString(),
+    environment, sourceDirectory, results,
   }, options.output);
 }
 
@@ -366,7 +435,11 @@ async function runWatch(config, options) {
   const sourceDirectory = await installSource(config, { install: true });
   const projects = config.projects ?? [];
   if (!projects.length) throw new Error("No projects configured.");
-  const runs = Number(options.runs ?? config.watchRuns ?? 3);
+  const runs = Number(options.runs ?? config.watchRuns ?? 30);
+  const warmupRuns = Number(options["warmup-runs"] ?? config.watchWarmupRuns ?? 2);
+  if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(warmupRuns) || warmupRuns < 0) {
+    throw new Error("runs must be a positive integer and warmupRuns must be a non-negative integer.");
+  }
   const timeoutMs = Number(options.timeout ?? config.watchTimeoutMs ?? 60000);
   const settleMs = Number(config.settleMs ?? 500);
   const warmupMs = Number(options.warmup ?? config.watchWarmupMs ?? 1000);
@@ -390,17 +463,22 @@ async function runWatch(config, options) {
     }
 
     const samples = [];
-    for (let run = 1; run <= runs; run += 1) {
+    const warmupSamples = [];
+    for (const [phase, count, target] of [
+      ["warmup", warmupRuns, warmupSamples],
+      ["measured", runs, samples],
+    ]) {
+      for (let run = 1; run <= count; run += 1) {
       const originalSource = await readFile(sourcePath);
       const mutation = project.mutation;
       if (!mutation || typeof mutation.from !== "string" || typeof mutation.to !== "string" || mutation.from === mutation.to) {
-        samples.push({ run, status: "error", editError: "A semantic mutation with distinct string 'from' and 'to' values is required." });
+        target.push({ run, status: "error", editError: "A semantic mutation with distinct string 'from' and 'to' values is required." });
         continue;
       }
       const originalText = originalSource.toString("utf8");
       const occurrences = originalText.split(mutation.from).length - 1;
       if (occurrences !== 1) {
-        samples.push({ run, status: "error", editError: `Mutation source must occur exactly once; found ${occurrences} occurrences.` });
+        target.push({ run, status: "error", editError: `Mutation source must occur exactly once; found ${occurrences} occurrences.` });
         continue;
       }
       const mutatedSource = Buffer.from(originalText.replace(mutation.from, mutation.to), "utf8");
@@ -458,7 +536,7 @@ async function runWatch(config, options) {
 
       const ir = updatedIr ?? await getArtifact(directory, project.irFile);
       const irContentChanged = Boolean(initialIr?.sha256 && ir.sha256 && initialIr.sha256 !== ir.sha256);
-      samples.push({
+      target.push({
         run,
         status: editError ? "error" : initialBuildStatus !== "ready" ? initialBuildStatus : !update.updated ? "no-update" : irContentChanged ? "updated-and-changed" : "updated-but-identical",
         updateLatencyMs: update.latencyMs,
@@ -468,25 +546,27 @@ async function runWatch(config, options) {
         editError,
         stdoutTail: stdout.slice(-4000), stderrTail: stderr.slice(-4000),
       });
-      console.log(`[${project.id}] watch ${run}/${runs}: ${samples.at(-1).status}`);
+      console.log(`[${project.id}] watch ${phase} ${run}/${count}: ${target.at(-1).status}`);
+      }
     }
     const latencies = samples.filter(sample => sample.status === "updated-and-changed").map(sample => sample.updateLatencyMs);
     results.push({
       id: project.id,
       status: latencies.length === runs ? "ok" : "incomplete",
       watch: {
-        command: project.watchCommand, samples,
+        command: project.watchCommand, warmupSamples, samples,
+        warmupRuns, requestedRuns: runs,
         successfulRuns: latencies.length,
-        medianUpdateLatencyMs: median(latencies),
-        p95UpdateLatencyMs: percentile(latencies, 0.95),
+        failedRuns: runs - latencies.length,
+        statistics: summarize(latencies),
       },
     });
   }
 
+  const environment = await collectEnvironment(sourceDirectory, projects);
   return writeReport({
-    schemaVersion: 2, mode: "watch", generatedAt: new Date().toISOString(),
-    machine: { platform: process.platform, arch: process.arch, node: process.version },
-    sourceDirectory, results,
+    schemaVersion: 3, mode: "watch", generatedAt: new Date().toISOString(),
+    environment, sourceDirectory, results,
   }, options.output);
 }
 

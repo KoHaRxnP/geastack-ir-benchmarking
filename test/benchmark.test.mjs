@@ -59,8 +59,10 @@ setInterval(() => {}, 1000);
       changeFile: "index.tsx",
       mutation: { from: "value = 1", to: "value = 2" }
     }],
-    runs: 1,
-    watchRuns: 1,
+    runs: 2,
+    warmupRuns: 1,
+    watchRuns: 2,
+    watchWarmupRuns: 1,
     watchWarmupMs: 100,
     watchTimeoutMs: 10000,
     settleMs: 100
@@ -95,15 +97,27 @@ test("build and watch modes produce and measure a valid IR artifact", async t =>
   runCli("build", fixture.config, buildOutput);
   const build = JSON.parse(await readFile(buildOutput, "utf8"));
   assert.equal(build.results[0].status, "ok");
+  assert.equal(build.schemaVersion, 3);
+  assert.equal(build.results[0].build.warmupSamples.length, 1);
+  assert.equal(build.results[0].build.samples.length, 2);
+  assert.equal(build.results[0].build.statistics.count, 2);
+  assert.equal(build.results[0].build.statistics.minMs <= build.results[0].build.statistics.maxMs, true);
   assert.equal(build.results[0].build.samples[0].ir.schema, "gea-ir");
   assert.equal(build.results[0].build.samples[0].ir.validJson, true);
   assert.equal(build.results[0].build.samples[0].ir.validGeaIr, true);
 
   runCli("watch", fixture.config, watchOutput);
   const watch = JSON.parse(await readFile(watchOutput, "utf8"));
+  assert.equal(watch.schemaVersion, 3);
+  assert.equal(watch.results[0].watch.warmupSamples.length, 1);
+  assert.equal(watch.results[0].watch.samples.length, 2);
+  assert.equal(watch.results[0].watch.statistics.count, 2);
   assert.equal(watch.results[0].watch.samples[0].status, "updated-and-changed");
   assert.ok(watch.results[0].watch.samples[0].updateLatencyMs >= 0);
   assert.equal(watch.results[0].watch.samples[0].irContentChanged, true);
+  assert.equal(typeof watch.environment.logicalCpuCount, "number");
+  assert.equal(typeof watch.environment.totalMemoryBytes, "number");
+  assert.equal(typeof watch.environment.platform, "string");
   assert.notEqual(
     watch.results[0].watch.samples[0].initialIr.sha256,
     watch.results[0].watch.samples[0].ir.sha256

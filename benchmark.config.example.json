@@ -70,8 +70,10 @@
       }
     }
   ],
-  "runs": 3,
-  "watchRuns": 3,
+  "runs": 30,
+  "warmupRuns": 2,
+  "watchRuns": 30,
+  "watchWarmupRuns": 2,
   "watchWarmupMs": 500,
   "watchTimeoutMs": 60000,
   "settleMs": 500
