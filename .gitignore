@@ -1,4 +1,5 @@
 .cache/
 results/
 node_modules/
+benchmark.config.json
 *.log
