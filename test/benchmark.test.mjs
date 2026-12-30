@@ -133,5 +133,5 @@ test("watch mode detects an initial build error without waiting for the timeout"
   assert.equal(sample.initialBuildReady, false);
   assert.equal(sample.initialBuildStatus, "initial-build-failed");
   assert.match(sample.initialBuildError, /error during build: synthetic initial build failure/);
-  assert.equal(await readFile(join(fixture.app, "index.tsx"), "utf8"), "export const value = 1;\\n");
+  assert.equal(await readFile(join(fixture.app, "index.tsx"), "utf8"), "export const value = 1;\n");
 });
