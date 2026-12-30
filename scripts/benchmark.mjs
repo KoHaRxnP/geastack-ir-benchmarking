@@ -299,15 +299,15 @@ async function terminateProcessTree(child) {
 function findInitialBuildFailure(output) {
   const patterns = [
     /error during build:/i,
-    /\\bbuild failed\\b/i,
-    /\\brolluperror\\b/i,
-    /\\bidentifier .+ has already been declared\\b/i,
+    /\bbuild failed\b/i,
+    /\brolluperror\b/i,
+    /\bidentifier .+ has already been declared\b/i,
   ];
   for (const pattern of patterns) {
     const match = output.match(pattern);
     if (match) {
-      const line = output.slice(0, match.index).split(/\\r?\\n/).length;
-      return output.split(/\\r?\\n/)[line - 1]?.trim() || match[0];
+      const line = output.slice(0, match.index).split(/\r?\n/).length;
+      return output.split(/\r?\n/)[line - 1]?.trim() || match[0];
     }
   }
   return null;
