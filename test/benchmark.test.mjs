@@ -93,6 +93,7 @@ test("build and watch modes produce and measure a valid IR artifact", async t =>
   assert.equal(build.results[0].status, "ok");
   assert.equal(build.results[0].build.samples[0].ir.schema, "gea-ir");
   assert.equal(build.results[0].build.samples[0].ir.validJson, true);
+  assert.equal(build.results[0].build.samples[0].ir.validGeaIr, true);
 
   runCli("watch", fixture.config, watchOutput);
   const watch = JSON.parse(await readFile(watchOutput, "utf8"));
